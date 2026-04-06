@@ -48,21 +48,26 @@ public class CardapioValidatorAdapter implements CardapioValidatorPort {
      * {@inheritDoc}
      */
     @Override
+    @SuppressWarnings("unchecked")
     public List<ProdutoInfo> validateProdutos(UUID restauranteId, List<UUID> produtoIds) {
-        String url = restauranteServiceUrl + "/restaurantes/" + restauranteId + "/produtos";
+        String url = restauranteServiceUrl + "/restaurantes/" + restauranteId + "/cardapio?size=100";
 
         try {
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
+            log.info("Validando produtos no cardapio do restaurante: {}", restauranteId);
+
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                     url,
                     HttpMethod.GET,
                     null,
                     new ParameterizedTypeReference<>() {}
             );
 
-            List<Map<String, Object>> produtos = response.getBody();
-            if (produtos == null) {
+            Map<String, Object> body = response.getBody();
+            if (body == null || body.get("content") == null) {
                 throw new DomainException("Nenhum produto encontrado no cardapio do restaurante: " + restauranteId);
             }
+
+            List<Map<String, Object>> produtos = (List<Map<String, Object>>) body.get("content");
 
             List<ProdutoInfo> produtosInfo = produtos.stream()
                     .filter(p -> produtoIds.contains(UUID.fromString(p.get("id").toString())))
@@ -70,9 +75,12 @@ public class CardapioValidatorAdapter implements CardapioValidatorPort {
                     .toList();
 
             if (produtosInfo.size() != produtoIds.size()) {
-                throw new DomainException("Um ou mais produtos nao foram encontrados no cardapio do restaurante");
+                List<UUID> encontrados = produtosInfo.stream().map(ProdutoInfo::produtoId).toList();
+                List<UUID> naoEncontrados = produtoIds.stream().filter(id -> !encontrados.contains(id)).toList();
+                throw new DomainException("Produtos nao encontrados no cardapio: " + naoEncontrados);
             }
 
+            log.info("Produtos validados com sucesso: {} itens", produtosInfo.size());
             return produtosInfo;
 
         } catch (RestClientException e) {

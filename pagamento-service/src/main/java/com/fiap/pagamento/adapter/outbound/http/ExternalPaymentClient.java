@@ -54,22 +54,18 @@ public class ExternalPaymentClient implements PaymentGatewayPort {
         log.info("Enviando pagamento ao servico externo: pedidoId={}, valor={}", pedidoId, valor);
 
         Map<String, Object> requestBody = Map.of(
-                "pedidoId", pedidoId.toString(),
-                "valor", valor
+                "pagamento_id", pedidoId.toString(),
+                "valor", valor.intValue(),
+                "cliente_id", pedidoId.toString()
         );
 
-        String url = paymentUrl + "/pagamentos";
+        String url = paymentUrl + "/requisicao";
         ResponseEntity<Map> response = restTemplate.postForEntity(url, requestBody, Map.class);
 
-        if (response.getBody() == null) {
-            log.warn("Resposta vazia do servico externo para pedidoId={}", pedidoId);
-            return false;
-        }
+        log.info("Resposta do servico externo: pedidoId={}, statusCode={}, body={}",
+                pedidoId, response.getStatusCode(), response.getBody());
 
-        String status = String.valueOf(response.getBody().get("status"));
-        log.info("Resposta do servico externo: pedidoId={}, status={}", pedidoId, status);
-
-        return "APROVADO".equalsIgnoreCase(status);
+        return response.getStatusCode().is2xxSuccessful();
     }
 
     /**
