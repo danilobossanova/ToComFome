@@ -35,6 +35,10 @@ management:
       exposure:
         include: health,info,metrics
 
+restaurante:
+  service:
+    url: ${RESTAURANTE_SERVICE_URL:http://localhost:8082}
+
 logging:
   level:
     com.fiap: DEBUG

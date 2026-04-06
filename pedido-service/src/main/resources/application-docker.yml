@@ -5,3 +5,7 @@ spring:
     password: postgres
   kafka:
     bootstrap-servers: kafka:29092
+
+restaurante:
+  service:
+    url: http://restaurante-service:8082
