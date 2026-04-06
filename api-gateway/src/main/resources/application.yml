@@ -1,0 +1,57 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - PATCH
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            exposedHeaders:
+              - Authorization
+      routes:
+        - id: auth-service
+          uri: http://localhost:8081
+          predicates:
+            - Path=/auth/**
+        - id: restaurante-service
+          uri: http://localhost:8082
+          predicates:
+            - Path=/restaurantes/**, /produtos/**
+        - id: pedido-service
+          uri: http://localhost:8083
+          predicates:
+            - Path=/pedidos/**
+        - id: pagamento-service
+          uri: http://localhost:8084
+          predicates:
+            - Path=/pagamentos/**
+        - id: procpag-service
+          uri: http://localhost:8089
+          predicates:
+            - Path=/openapi.yml
+
+jwt:
+  secret: ${JWT_SECRET:default-secret-for-dev}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,gateway
+
+logging:
+  level:
+    com.fiap: DEBUG
+    org.springframework.cloud.gateway: DEBUG

@@ -1,145 +1,211 @@
-# CLAUDE.md - Contexto do Projeto para Claude Code
+# CLAUDE.md - Contexto do Projeto ToComFome
 
-## Visao Geral do Projeto
+## Visao Geral
 
-**Restaurant Online Ordering System** - Tech Challenge Fase 3 da FIAP PosTech.
-Sistema de pedidos online para restaurantes, baseado em arquitetura de microsservicos.
+**ToComFome** - Sistema de Pedido Online para Restaurante.
+Tech Challenge Fase 3 da FIAP PosTech - Arquitetura de Software com Java.
+Repositorio: https://github.com/danilobossanova/ToComFome
 
 ## Arquitetura
 
 - **Padrao**: Hexagonal (Ports & Adapters) com DDD Tactical Patterns
-- **Comunicacao sincrona**: REST via API Gateway
-- **Comunicacao assincrona**: Apache Kafka
+- **Comunicacao sincrona**: REST (entre cliente e servicos, e entre pedido-service e restaurante-service)
+- **Comunicacao assincrona**: Apache Kafka (pedido -> pagamento -> pedido)
 - **Resiliencia**: Resilience4j (Circuit Breaker, Retry, Timeout, Fallback)
+- **Seguranca**: JWT com 4 roles (TI, DONO_RESTAURANTE, FUNCIONARIO, CLIENTE)
+- **IDs**: UUID v7 em todas as entidades (RFC 9562)
+- **Multi-tenancy**: Dono do restaurante so gerencia seus proprios dados
 
 ## Stack Tecnologica
 
-| Tecnologia       | Versao / Detalhes          |
-|------------------|----------------------------|
-| Java             | 21 (LTS)                   |
-| Spring Boot      | 3.3.x                      |
-| PostgreSQL       | 16                         |
-| Apache Kafka     | Via Docker                  |
-| Resilience4j     | Circuit Breaker, Retry      |
-| JWT              | Autenticacao entre servicos |
-| UUID             | v7 para todos os IDs        |
-| Docker Compose   | Orquestracao local          |
-| JaCoCo           | Cobertura >= 80%            |
-| Maven            | Build tool                  |
+| Tecnologia | Versao |
+|---|---|
+| Java | 21 (LTS) |
+| Spring Boot | 3.3.5 |
+| Spring Security | 6.x + JWT |
+| Spring Cloud Gateway | 4.x (WebFlux) |
+| PostgreSQL | 16 |
+| Apache Kafka | Confluent 7.5.0 |
+| Resilience4j | 2.2.0 |
+| Flyway | Migrations |
+| MapStruct | 1.5.5 |
+| springdoc-openapi | 2.6.0 |
+| jjwt | 0.12.6 |
+| uuid-creator | 6.0.0 |
+| JaCoCo | >= 80% cobertura |
+| Docker Compose | Orquestracao |
 
 ## Microsservicos
 
-| Servico              | Porta | Descricao                                    |
-|----------------------|-------|----------------------------------------------|
-| api-gateway          | 8080  | Gateway central, roteamento e autenticacao   |
-| auth-service         | 8081  | Autenticacao, registro, gestao de usuarios   |
-| restaurante-service  | 8082  | CRUD de restaurantes, cardapios, horarios    |
-| pedido-service       | 8083  | Gestao de pedidos, status, historico         |
-| pagamento-service    | 8084  | Processamento de pagamentos, integracao      |
-| procpag (externo)    | 8089  | Servico externo de processamento de pagamento|
+| Servico | Porta | Database | Descricao |
+|---|---|---|---|
+| api-gateway | 8080 | - | Spring Cloud Gateway + JWT Filter |
+| auth-service | 8081 | auth_db | Registro, login, JWT, gestao de usuarios |
+| restaurante-service | 8082 | restaurante_db | CRUD restaurante + produtos, multi-tenant |
+| pedido-service | 8083 | pedido_db | Pedidos + Kafka events + validacao cardapio |
+| pagamento-service | 8084 | pagamento_db | Pagamento + Resilience4j + worker reprocessamento |
+| procpag (externo) | 8089 | - | Servico dos professores (eventualmente disponivel) |
 
-## Estrutura de Pacotes (por microsservico)
+## Estrutura de Pacotes (Hexagonal)
 
 ```
-src/main/java/br/com/fiap/postech/<servico>/
+src/main/java/com/fiap/{servico}/
   domain/
-    entity/              # Entidades de dominio (agregados, entidades)
-    valueobject/         # Value Objects
+    entity/              # Entidades de dominio (puro Java, ZERO framework)
+    valueobject/         # Value Objects (Email, Role, StatusPedido, UuidV7)
+    exception/           # Exceptions de dominio (DomainException, NotFound, etc.)
   application/
     port/
-      in/                # Portas de entrada (interfaces de use case)
-      out/               # Portas de saida (interfaces de repositorio, mensageria)
+      input/             # Portas de entrada (interfaces dos use cases)
+      output/            # Portas de saida (interfaces de repositorio, mensageria, HTTP)
     usecase/             # Implementacoes dos use cases
-    dto/                 # DTOs de request/response
+    dto/                 # Commands, Responses, Events (Java Records)
   adapter/
-    in/
-      web/               # Controllers REST (entrada HTTP)
-      messaging/         # Consumers Kafka (entrada mensageria)
-    out/
-      persistence/       # Repositorios JPA, entidades JPA, mappers
-      messaging/         # Producers Kafka (saida mensageria)
-      http/              # Clients HTTP para outros servicos
-    config/              # Configuracoes Spring, Beans, Security
+    inbound/
+      web/               # REST Controllers + DTOs com Bean Validation
+      web/dto/           # Request DTOs (@Valid, @NotBlank, etc.)
+      messaging/         # Kafka Consumers
+    outbound/
+      persistence/       # JPA Entities, Repositories, MapStruct Mappers
+      messaging/         # Kafka Producers
+      http/              # HTTP Clients (RestTemplate, Resilience4j)
+    config/              # SecurityConfig, KafkaConfig, BeanConfig, OpenApiConfig
 ```
 
-## Regra de Ouro - Dependencias entre Camadas
+## Regra de Ouro
 
-**Domain e Application NUNCA importam classes do Spring, JPA ou Kafka.**
+**Domain e Application NUNCA importam Spring, JPA, Kafka ou qualquer framework.**
 
-- `domain/` -> Zero dependencias externas (pure Java)
-- `application/` -> Depende apenas de `domain/` e interfaces (ports)
-- `adapter/` -> Implementa ports, usa Spring, JPA, Kafka, etc.
-
-Fluxo de dependencia: `adapter -> application -> domain`
-
-## Regras de Codificacao
-
-### Convencoes Gerais
-- **Commits**: Conventional Commits (feat:, fix:, refactor:, docs:, test:, chore:)
-- **JavaDoc**: Assinado por `@author Danilo Fernando`
-- **Principios**: DRY, KISS, YAGNI
-- **Object Calisthenics**: Aplicar quando possivel
-- **Cobertura de testes**: JaCoCo >= 80%
-- **Idioma do codigo**: Classes, metodos e variaveis em portugues quando fizer sentido no dominio
-
-### IDs
-- **Todos os IDs usam UUID v7** (ordenavel por tempo, ideal para sistemas distribuidos)
-- Nunca usar auto-increment
-
-### Roles do Sistema
-- `TI` - Administrador do sistema
-- `DONO_RESTAURANTE` - Proprietario do restaurante
-- `FUNCIONARIO` - Funcionario do restaurante
-- `CLIENTE` - Cliente que faz pedidos
-
-### Validacao
-- **Bean Validation (`@Valid`, `@NotBlank`, etc.)**: Somente em DTOs na camada adapter
-- **Dominio**: Valida via metodos de negocio (ex: `validar()`, construtor, factory methods)
-- Nunca usar anotacoes Bean Validation em entidades de dominio
-
-### Persistencia
-- **Soft delete**: Campo `ativo` (boolean, default true). Nunca deletar fisicamente
-- **Campos de auditoria**: `createdAt` (LocalDateTime), `updatedAt` (LocalDateTime)
-- Entidades JPA ficam em `adapter/out/persistence/`, nunca em `domain/`
-
-### Kafka Topics
-- `pedido.criado` - Emitido quando um novo pedido e criado
-- `pagamento.aprovado` - Emitido quando o pagamento e aprovado
-- `pagamento.pendente` - Emitido quando o pagamento fica pendente (fallback)
-
-### Resiliencia (Resilience4j)
-- Circuit Breaker no pagamento-service ao chamar procpag
-- Retry com backoff exponencial
-- Timeout configuravel
-- Fallback: status `PENDENTE_PAGAMENTO` + publica no topic `pagamento.pendente`
-
-## Git - Configuracao de Autor
-
-**NUNCA fazer commit como Claude.** Sempre como:
 ```
-git config user.name "Danilo Fernando"
-git config user.email "danilo.bossanova@hotmail.com"
+adapter --> application --> domain
+(Spring)    (puro Java)    (puro Java)
 ```
 
-## Comandos Uteis
+- Bean Validation (@Valid, @NotBlank): SOMENTE em DTOs na camada adapter/inbound/web/dto/
+- Dominio valida via construtores e metodos de negocio (throw DomainException)
+- JPA entities ficam em adapter/outbound/persistence/ (NUNCA em domain/)
+
+## Roles e Permissoes
+
+| Role | Permissoes |
+|---|---|
+| TI | Admin geral. CRUD tudo |
+| DONO_RESTAURANTE | CRUD do SEU restaurante + produtos. Cadastra funcionarios |
+| FUNCIONARIO | Opera pedidos. Consulta produtos. NAO cria/exclui produtos |
+| CLIENTE | Consulta cardapios, cria pedidos, consulta seus pedidos |
+
+## Endpoints Reais Implementados
+
+### auth-service (:8081)
+- POST /auth/register - Registrar usuario (publico)
+- POST /auth/login - Login, retorna JWT (publico)
+- POST /auth/funcionarios - Cadastrar funcionario (DONO_RESTAURANTE)
+
+### restaurante-service (:8082)
+- POST /restaurantes - Criar restaurante (DONO_RESTAURANTE)
+- PUT /restaurantes/{id} - Atualizar restaurante (DONO_RESTAURANTE, dono)
+- GET /restaurantes/{id} - Buscar por ID (publico)
+- GET /restaurantes - Listar todos (publico, paginado)
+- GET /restaurantes/{id}/cardapio - Cardapio = produtos publicados (publico)
+- POST /restaurantes/{restauranteId}/produtos - Criar produto (DONO_RESTAURANTE)
+- PUT /restaurantes/{restauranteId}/produtos/{produtoId} - Atualizar (DONO_RESTAURANTE)
+- PATCH /restaurantes/{restauranteId}/produtos/{produtoId}/publicar - Publicar (DONO_RESTAURANTE)
+- PATCH /restaurantes/{restauranteId}/produtos/{produtoId}/despublicar - Despublicar (DONO_RESTAURANTE)
+- DELETE /restaurantes/{restauranteId}/produtos/{produtoId} - Soft delete (DONO_RESTAURANTE)
+- GET /restaurantes/{restauranteId}/produtos - Listar produtos (DONO/FUNCIONARIO)
+- GET /restaurantes/{restauranteId}/produtos/{produtoId} - Buscar por ID
+
+### pedido-service (:8083)
+- POST /pedidos - Criar pedido (CLIENTE, valida cardapio via HTTP)
+- PUT /pedidos/{id}/confirmar - Confirmar pedido (CLIENTE, publica pedido.criado)
+- GET /pedidos/{id} - Buscar por ID (CLIENTE ve so seus, TI ve todos)
+- GET /pedidos - Listar pedidos (CLIENTE ve so seus, TI ve todos, paginado)
+
+### pagamento-service (:8084) - servico interno via Kafka
+- Consome pedido.criado -> processa pagamento via procpag:8089
+- Publica pagamento.aprovado ou pagamento.pendente
+- Worker @Scheduled reprocessa pendentes a cada 30s
+
+## Kafka Topics
+
+| Topic | Producer | Consumer |
+|---|---|---|
+| pedido.criado | pedido-service | pagamento-service |
+| pagamento.aprovado | pagamento-service | pedido-service |
+| pagamento.pendente | pagamento-service | pedido-service + worker |
+
+## Fluxo Principal
+
+```
+1. Cliente POST /auth/register + POST /auth/login (obtem JWT)
+2. Dono POST /restaurantes + POST /restaurantes/{id}/produtos + PATCH .../publicar
+3. Cliente GET /restaurantes/{id}/cardapio (ve produtos publicados)
+4. Cliente POST /pedidos (com itens do cardapio, valida via HTTP)
+5. Pedido salvo como AGUARDANDO_CONFIRMACAO
+6. Cliente PUT /pedidos/{id}/confirmar -> CONFIRMADO + publica pedido.criado
+7. pagamento-service consome pedido.criado
+8. Chama procpag:8089 com Resilience4j
+9. OK -> APROVADO + publica pagamento.aprovado -> pedido atualiza PAGO
+10. FALHA -> PENDENTE + publica pagamento.pendente -> pedido marca PENDENTE_PAGAMENTO
+11. Worker reprocessa pendentes quando procpag volta
+```
+
+## Maquina de Estados do Pedido
+
+```
+AGUARDANDO_CONFIRMACAO -> CONFIRMADO -> PAGO
+                                    -> PENDENTE_PAGAMENTO -> PAGO
+```
+
+## Resilience4j (pagamento-service -> procpag)
+
+- Circuit Breaker: slidingWindow=5, failureRate=50%, wait=30s
+- Retry: maxAttempts=3, waitDuration=2s, backoff exponencial
+- Timeout: 5s
+- Fallback: marca PENDENTE + publica pagamento.pendente
+
+## Git
+
+- **Flow**: main (producao) -> develop (integracao) -> feature/* (features)
+- **Commits**: Conventional Commits (feat:, fix:, docs:, test:, chore:)
+- **NUNCA commit como Claude**. Sempre como:
+  ```
+  git config user.name "Danilo Fernando"
+  git config user.email "danilo.bossanova@hotmail.com"
+  ```
+
+## Comandos
 
 ```bash
-# Subir infraestrutura
+# Subir tudo
 docker compose up -d
 
-# Build de um servico
-cd <servico> && mvn clean package -DskipTests
+# Rebuild apos mudancas
+docker compose build <servico> && docker compose up -d <servico>
 
-# Rodar testes com cobertura
+# Logs de um servico
+docker compose logs -f <servico>
+
+# Swagger UI
+http://localhost:808X/swagger-ui/index.html
+
+# Health check
+curl http://localhost:808X/actuator/health
+```
+
+## Testes
+
+```bash
+# Rodar testes de um servico (precisa Java 21 local ou usar Docker)
 cd <servico> && mvn clean verify
 
 # Ver relatorio JaCoCo
 open <servico>/target/site/jacoco/index.html
 ```
 
-## ADRs (Architecture Decision Records)
+## ADRs
 
-Documentacao de decisoes arquiteturais em `docs/adr/`:
+Documentacao em `docs/adr/`:
 - ADR-001: Hexagonal Architecture
 - ADR-002: Kafka Async Communication
 - ADR-003: Resilience4j

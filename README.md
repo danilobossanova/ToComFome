@@ -1,15 +1,15 @@
-# Restaurant Online Ordering System
+# 🍔 ToComFome - Sistema de Pedido Online para Restaurante
 
 ![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square&logo=openjdk)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3-brightgreen?style=flat-square&logo=springboot)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.3.5-brightgreen?style=flat-square&logo=springboot)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?style=flat-square&logo=postgresql)
-![Kafka](https://img.shields.io/badge/Apache%20Kafka-latest-black?style=flat-square&logo=apachekafka)
+![Kafka](https://img.shields.io/badge/Apache%20Kafka-7.5-black?style=flat-square&logo=apachekafka)
+![Resilience4j](https://img.shields.io/badge/Resilience4j-2.2-red?style=flat-square)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker)
-![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
-**Tech Challenge Fase 3** - FIAP PosTech Software Architecture
+> **Tech Challenge Fase 3** - FIAP PosTech | Arquitetura de Software com Java
 
-Sistema de pedidos online para restaurantes, construido com arquitetura de microsservicos seguindo padroes de Arquitetura Hexagonal e DDD.
+Sistema de pedidos online para restaurantes com arquitetura de microsservicos, comunicacao assincrona via Kafka, resiliencia com Resilience4j e seguranca com JWT.
 
 ---
 
@@ -21,140 +21,173 @@ Sistema de pedidos online para restaurantes, construido com arquitetura de micro
 - [Stack Tecnologica](#stack-tecnologica)
 - [Pre-requisitos](#pre-requisitos)
 - [Como Executar](#como-executar)
+- [Swagger UI](#swagger-ui)
 - [Endpoints da API](#endpoints-da-api)
+- [Fluxo de Negocio](#fluxo-de-negocio)
 - [Eventos Kafka](#eventos-kafka)
+- [Resiliencia](#resiliencia)
 - [ADRs](#adrs---architecture-decision-records)
 - [Equipe](#equipe)
-- [Licenca](#licenca)
 
 ---
 
 ## Sobre o Projeto
 
-O sistema permite que clientes facam pedidos em restaurantes cadastrados na plataforma. Proprietarios de restaurantes gerenciam seus estabelecimentos, cardapios e pedidos. O processamento de pagamentos e realizado de forma assincrona com estrategia de resiliencia para garantir disponibilidade.
+O **ToComFome** permite que:
 
-### Funcionalidades Principais
+- **Donos de restaurante** cadastrem seus estabelecimentos, gerenciem produtos e publiquem cardapios
+- **Funcionarios** operem pedidos dos clientes
+- **Clientes** consultem cardapios, facam pedidos e acompanhem o status
+- **TI** administre todo o sistema
 
-- Cadastro e autenticacao de usuarios (clientes, donos de restaurante, funcionarios)
-- Gestao de restaurantes e cardapios
-- Realizacao e acompanhamento de pedidos
-- Processamento de pagamentos com resiliencia (Circuit Breaker + Fallback)
-- Comunicacao assincrona entre servicos via Kafka
+O processamento de pagamentos e realizado de forma assincrona via Kafka, com estrategia de resiliencia (Circuit Breaker + Retry + Timeout + Fallback) para lidar com a indisponibilidade do servico externo de pagamento.
 
 ---
 
 ## Arquitetura
 
-O sistema utiliza **Arquitetura Hexagonal (Ports & Adapters)** combinada com **padroes taticos de DDD**, garantindo isolamento total do dominio de negocio em relacao a frameworks e infraestrutura.
+O sistema utiliza **Arquitetura Hexagonal (Ports & Adapters)** combinada com **padroes taticos de DDD**.
 
 ```
-                        +------------------+
-                        |   API Gateway    |
-                        |     (:8080)      |
-                        +--------+---------+
-                                 |
-              +------------------+------------------+
-              |                  |                  |
-    +---------v------+  +-------v--------+  +------v---------+
-    | auth-service   |  | restaurante-   |  | pedido-service |
-    |   (:8081)      |  | service (:8082)|  |   (:8083)      |
-    +----------------+  +----------------+  +-------+--------+
-                                                    |
-                                              Kafka | pedido.criado
-                                                    |
-                                           +--------v---------+
-                                           | pagamento-service|
-                                           |    (:8084)       |
-                                           +--------+---------+
-                                                    |
-                                            +-------v--------+
-                                            | procpag        |
-                                            | (:8089 externo)|
-                                            +----------------+
+                          +------------------+
+                          |   API Gateway    |
+                          |     (:8080)      |
+                          +--------+---------+
+                                   |
+           +-----------------------+-----------------------+
+           |                       |                       |
+ +---------v--------+   +----------v---------+   +---------v--------+
+ |  auth-service    |   | restaurante-service|   |  pedido-service  |
+ |    (:8081)       |   |     (:8082)        |   |    (:8083)       |
+ |                  |   |                    |   |                  |
+ | - Registro       |   | - CRUD Restaurante |   | - CRUD Pedidos   |
+ | - Login (JWT)    |   | - CRUD Produtos    |   | - Confirmar      |
+ | - Funcionarios   |   | - Cardapio         |   | - Kafka Producer |
+ +------------------+   +----------+---------+   +--------+---------+
+                                   |                       |
+                          HTTP (validar cardapio)    Kafka: pedido.criado
+                                   |                       |
+                                   +           +-----------v-----------+
+                                               | pagamento-service    |
+                                               |      (:8084)         |
+                                               |                      |
+                                               | - Resilience4j       |
+                                               | - Worker reprocess.  |
+                                               | - Kafka Pub/Sub      |
+                                               +----------+-----------+
+                                                          |
+                                                  +-------v--------+
+                                                  |    procpag     |
+                                                  | (:8089 externo)|
+                                                  +----------------+
 ```
 
-### Estrutura de Cada Microsservico
+### Estrutura Interna (Hexagonal)
 
 ```
-domain/           Entidades e Value Objects (zero dependencias externas)
-application/      Ports (in/out), Use Cases, DTOs
-adapter/          Controllers, Repositories JPA, Kafka Producers/Consumers
+domain/           Entidades e Value Objects (puro Java, ZERO framework)
+application/      Ports (input/output), Use Cases, DTOs
+adapter/          Controllers, JPA Repositories, Kafka, HTTP Clients, Config
 ```
 
-**Regra de ouro**: as camadas `domain` e `application` nunca importam classes de Spring, JPA ou Kafka.
+> **Regra de ouro**: `domain/` e `application/` nunca importam Spring, JPA ou Kafka.
 
 ---
 
 ## Microsservicos
 
-| Servico               | Porta | Descricao                                              |
-|-----------------------|-------|--------------------------------------------------------|
-| **api-gateway**       | 8080  | Gateway central, roteamento e validacao JWT            |
-| **auth-service**      | 8081  | Autenticacao, registro e gestao de usuarios            |
-| **restaurante-service** | 8082 | CRUD de restaurantes, cardapios e horarios de funcionamento |
-| **pedido-service**    | 8083  | Criacao, acompanhamento e historico de pedidos          |
-| **pagamento-service** | 8084  | Processamento de pagamentos com resiliencia             |
-| **procpag** (externo) | 8089  | Servico externo de processamento de pagamento           |
+| Servico | Porta | Database | Descricao |
+|---|---|---|---|
+| **api-gateway** | 8080 | - | Roteamento e validacao JWT centralizada |
+| **auth-service** | 8081 | auth_db | Registro, login, JWT, gestao de usuarios |
+| **restaurante-service** | 8082 | restaurante_db | CRUD restaurante + produtos + cardapio (multi-tenant) |
+| **pedido-service** | 8083 | pedido_db | Pedidos + validacao de cardapio + Kafka events |
+| **pagamento-service** | 8084 | pagamento_db | Pagamento + Resilience4j + worker reprocessamento |
+| **procpag** (externo) | 8089 | - | Servico externo de pagamento (fornecido pelos professores) |
 
 ---
 
 ## Stack Tecnologica
 
-| Categoria        | Tecnologia                        |
-|------------------|-----------------------------------|
-| Linguagem        | Java 21 (LTS)                     |
-| Framework        | Spring Boot 3.3                   |
-| Banco de Dados   | PostgreSQL 16                     |
-| Mensageria       | Apache Kafka                      |
-| Resiliencia      | Resilience4j                      |
-| Autenticacao     | JWT (JSON Web Token)              |
-| IDs              | UUID v7 (RFC 9562)                |
-| Build            | Maven                             |
-| Containers       | Docker + Docker Compose           |
-| Testes           | JUnit 5, Mockito, JaCoCo (>= 80%)|
+| Categoria | Tecnologia |
+|---|---|
+| Linguagem | Java 21 (LTS) |
+| Framework | Spring Boot 3.3.5 |
+| Seguranca | Spring Security 6 + JWT (jjwt 0.12.6) |
+| API Gateway | Spring Cloud Gateway 4.x (WebFlux) |
+| Banco de Dados | PostgreSQL 16 (1 banco por servico) |
+| Migrations | Flyway |
+| Mensageria | Apache Kafka (Confluent 7.5.0) |
+| Resiliencia | Resilience4j 2.2.0 (Circuit Breaker, Retry, Timeout) |
+| Mapeamento | MapStruct 1.5.5 |
+| IDs | UUID v7 (uuid-creator 6.0.0) |
+| Documentacao | springdoc-openapi 2.6.0 (Swagger UI) |
+| Testes | JUnit 5, Mockito, AssertJ, JaCoCo (>= 80%) |
+| Containers | Docker + Docker Compose |
+| Build | Maven |
 
 ---
 
 ## Pre-requisitos
 
-- [Docker](https://docs.docker.com/get-docker/) >= 24.0
+- [Docker Desktop](https://docs.docker.com/get-docker/) >= 24.0
 - [Docker Compose](https://docs.docker.com/compose/) >= 2.20
-- [Java 21](https://adoptium.net/) (para desenvolvimento local)
-- [Maven](https://maven.apache.org/) >= 3.9 (para desenvolvimento local)
+
+> **Nota**: Nao e necessario ter Java ou Maven instalado localmente. Tudo compila e roda dentro do Docker.
 
 ---
 
 ## Como Executar
 
-### Subir todo o ambiente
+### 1. Clonar o repositorio
+
+```bash
+git clone https://github.com/danilobossanova/ToComFome.git
+cd ToComFome
+```
+
+### 2. Subir todo o ambiente
 
 ```bash
 docker compose up -d
 ```
 
-### Verificar status dos servicos
+> Aguarde ~60 segundos para todos os servicos iniciarem (Postgres e Kafka precisam estar healthy primeiro).
+
+### 3. Verificar status
 
 ```bash
 docker compose ps
 ```
 
-### Parar o ambiente
+Todos os 9 containers devem estar com status **Up**.
+
+### 4. Parar o ambiente
 
 ```bash
 docker compose down
 ```
 
-### Ver logs de um servico especifico
+### 5. Rebuild apos mudancas no codigo
 
 ```bash
-docker compose logs -f <nome-do-servico>
+docker compose build <nome-do-servico>
+docker compose up -d <nome-do-servico>
 ```
 
-### Acessar documentacao do procpag (servico externo)
+---
 
-```
-http://localhost:8089/openapi.yml
-```
+## Swagger UI
+
+Cada servico tem documentacao interativa acessivel pelo browser:
+
+| Servico | Swagger UI |
+|---|---|
+| Auth | http://localhost:8081/swagger-ui/index.html |
+| Restaurante | http://localhost:8082/swagger-ui/index.html |
+| Pedido | http://localhost:8083/swagger-ui/index.html |
+| Pagamento | http://localhost:8084/swagger-ui/index.html |
+| Procpag (externo) | http://localhost:8089/openapi.yml |
 
 ---
 
@@ -162,49 +195,117 @@ http://localhost:8089/openapi.yml
 
 ### Auth Service (`:8081`)
 
-| Metodo | Endpoint               | Descricao                   | Acesso       |
-|--------|------------------------|-----------------------------|--------------|
-| POST   | `/auth/register`       | Registrar novo usuario      | Publico      |
-| POST   | `/auth/login`          | Autenticar e obter JWT      | Publico      |
-| GET    | `/auth/me`             | Dados do usuario logado     | Autenticado  |
-| PUT    | `/auth/password`       | Alterar senha               | Autenticado  |
+| Metodo | Endpoint | Descricao | Acesso |
+|---|---|---|---|
+| POST | `/auth/register` | Registrar usuario | Publico |
+| POST | `/auth/login` | Login (retorna JWT) | Publico |
+| POST | `/auth/funcionarios` | Cadastrar funcionario | DONO_RESTAURANTE |
 
 ### Restaurante Service (`:8082`)
 
-| Metodo | Endpoint                              | Descricao                         | Acesso              |
-|--------|---------------------------------------|-----------------------------------|---------------------|
-| POST   | `/restaurantes`                       | Criar restaurante                 | DONO_RESTAURANTE    |
-| GET    | `/restaurantes`                       | Listar restaurantes               | Publico             |
-| GET    | `/restaurantes/{id}`                  | Buscar restaurante por ID         | Publico             |
-| PUT    | `/restaurantes/{id}`                  | Atualizar restaurante             | DONO_RESTAURANTE    |
-| DELETE | `/restaurantes/{id}`                  | Desativar restaurante (soft delete)| DONO_RESTAURANTE   |
-| POST   | `/restaurantes/{id}/cardapio`         | Adicionar item ao cardapio        | DONO_RESTAURANTE    |
-| GET    | `/restaurantes/{id}/cardapio`         | Listar cardapio                   | Publico             |
+| Metodo | Endpoint | Descricao | Acesso |
+|---|---|---|---|
+| POST | `/restaurantes` | Criar restaurante | DONO_RESTAURANTE |
+| PUT | `/restaurantes/{id}` | Atualizar restaurante | DONO_RESTAURANTE (dono) |
+| GET | `/restaurantes/{id}` | Buscar por ID | Publico |
+| GET | `/restaurantes` | Listar todos (paginado) | Publico |
+| GET | `/restaurantes/{id}/cardapio` | Cardapio (produtos publicados) | Publico |
+| POST | `/restaurantes/{id}/produtos` | Criar produto | DONO_RESTAURANTE (dono) |
+| PUT | `/restaurantes/{id}/produtos/{pid}` | Atualizar produto | DONO_RESTAURANTE (dono) |
+| PATCH | `/restaurantes/{id}/produtos/{pid}/publicar` | Publicar produto | DONO_RESTAURANTE (dono) |
+| PATCH | `/restaurantes/{id}/produtos/{pid}/despublicar` | Despublicar produto | DONO_RESTAURANTE (dono) |
+| DELETE | `/restaurantes/{id}/produtos/{pid}` | Soft delete produto | DONO_RESTAURANTE (dono) |
+| GET | `/restaurantes/{id}/produtos` | Listar produtos | DONO/FUNCIONARIO |
+| GET | `/restaurantes/{id}/produtos/{pid}` | Buscar produto | Autenticado |
 
 ### Pedido Service (`:8083`)
 
-| Metodo | Endpoint                  | Descricao                    | Acesso              |
-|--------|---------------------------|------------------------------|---------------------|
-| POST   | `/pedidos`                | Criar novo pedido            | CLIENTE             |
-| GET    | `/pedidos`                | Listar pedidos do usuario    | Autenticado         |
-| GET    | `/pedidos/{id}`           | Buscar pedido por ID         | Autenticado         |
-| PUT    | `/pedidos/{id}/status`    | Atualizar status do pedido   | FUNCIONARIO, DONO   |
+| Metodo | Endpoint | Descricao | Acesso |
+|---|---|---|---|
+| POST | `/pedidos` | Criar pedido | CLIENTE |
+| PUT | `/pedidos/{id}/confirmar` | Confirmar pedido | CLIENTE (dono do pedido) |
+| GET | `/pedidos/{id}` | Buscar por ID | CLIENTE (seus) / TI (todos) |
+| GET | `/pedidos` | Listar pedidos (paginado) | CLIENTE (seus) / TI (todos) |
 
-### Pagamento Service (`:8084`)
+### Pagamento Service (`:8084`) - Servico Interno
 
-| Metodo | Endpoint                      | Descricao                    | Acesso          |
-|--------|-------------------------------|------------------------------|-----------------|
-| GET    | `/pagamentos/{pedidoId}`      | Consultar status do pagamento| Autenticado     |
+O pagamento-service nao expoe endpoints REST para clientes. Ele opera via Kafka:
+
+- **Consome**: `pedido.criado` -> processa pagamento via procpag
+- **Publica**: `pagamento.aprovado` ou `pagamento.pendente`
+- **Worker**: reprocessa pagamentos pendentes a cada 30 segundos
+
+---
+
+## Fluxo de Negocio
+
+### Cadastro e Configuracao
+
+```
+1. Dono se registra:     POST /auth/register {role: "DONO_RESTAURANTE"}
+2. Dono faz login:       POST /auth/login -> JWT
+3. Dono cria restaurante: POST /restaurantes
+4. Dono cria produtos:   POST /restaurantes/{id}/produtos
+5. Dono publica produtos: PATCH /restaurantes/{id}/produtos/{pid}/publicar
+```
+
+### Pedido e Pagamento
+
+```
+6. Cliente se registra:  POST /auth/register {role: "CLIENTE"}
+7. Cliente faz login:    POST /auth/login -> JWT
+8. Cliente ve cardapio:  GET /restaurantes/{id}/cardapio
+9. Cliente cria pedido:  POST /pedidos -> AGUARDANDO_CONFIRMACAO
+10. Cliente confirma:    PUT /pedidos/{id}/confirmar -> CONFIRMADO
+11. Kafka: pedido.criado -> pagamento-service
+12. pagamento-service chama procpag (Resilience4j)
+    - OK:    pagamento.aprovado -> pedido atualiza para PAGO
+    - FALHA: pagamento.pendente -> pedido marca PENDENTE_PAGAMENTO
+13. Worker reprocessa pendentes quando procpag volta
+```
+
+### Maquina de Estados do Pedido
+
+```
+AGUARDANDO_CONFIRMACAO --> CONFIRMADO --> PAGO
+                                     \-> PENDENTE_PAGAMENTO --> PAGO
+```
 
 ---
 
 ## Eventos Kafka
 
-| Topic                  | Producer            | Consumer            | Payload Principal                       |
-|------------------------|---------------------|---------------------|-----------------------------------------|
-| `pedido.criado`        | pedido-service      | pagamento-service   | pedidoId, clienteId, valor, itens       |
-| `pagamento.aprovado`   | pagamento-service   | pedido-service      | pedidoId, pagamentoId, status           |
-| `pagamento.pendente`   | pagamento-service   | pedido-service      | pedidoId, pagamentoId, motivo           |
+| Topic | Producer | Consumer | Descricao |
+|---|---|---|---|
+| `pedido.criado` | pedido-service | pagamento-service | Pedido confirmado, processar pagamento |
+| `pagamento.aprovado` | pagamento-service | pedido-service | Pagamento OK, atualizar pedido para PAGO |
+| `pagamento.pendente` | pagamento-service | pedido-service + worker | Falha, reprocessar depois |
+
+---
+
+## Resiliencia
+
+A chamada do `pagamento-service` ao `procpag` (servico externo) usa Resilience4j:
+
+| Mecanismo | Configuracao | Descricao |
+|---|---|---|
+| **Circuit Breaker** | slidingWindow=5, failureRate=50%, wait=30s | Abre circuito apos 50% de falhas |
+| **Retry** | maxAttempts=3, waitDuration=2s, backoff exponencial | Tenta 3 vezes |
+| **Timeout** | 5s | Timeout por chamada |
+| **Fallback** | PENDENTE + Kafka | Marca pendente e envia para fila |
+
+**Worker de reprocessamento**: `@Scheduled(fixedDelay=30000)` busca pagamentos pendentes e tenta novamente.
+
+---
+
+## Roles e Permissoes
+
+| Role | Descricao |
+|---|---|
+| **TI** | Administrador geral do sistema |
+| **DONO_RESTAURANTE** | Gerencia SEU restaurante, produtos e funcionarios |
+| **FUNCIONARIO** | Opera pedidos do restaurante. Nao cria/exclui produtos |
+| **CLIENTE** | Consulta cardapios, cria e acompanha pedidos |
 
 ---
 
@@ -212,8 +313,8 @@ http://localhost:8089/openapi.yml
 
 Decisoes arquiteturais documentadas em [`docs/adr/`](docs/adr/):
 
-| ADR | Titulo                                    | Status  |
-|-----|-------------------------------------------|---------|
+| ADR | Titulo | Status |
+|---|---|---|
 | 001 | [Arquitetura Hexagonal](docs/adr/ADR-001-hexagonal-architecture.md) | Aceito |
 | 002 | [Kafka para Comunicacao Assincrona](docs/adr/ADR-002-kafka-async-communication.md) | Aceito |
 | 003 | [Resilience4j para Resiliencia](docs/adr/ADR-003-resilience4j.md) | Aceito |
@@ -224,16 +325,10 @@ Decisoes arquiteturais documentadas em [`docs/adr/`](docs/adr/):
 
 ## Equipe
 
-| Nome             | RM       | Contato                          |
-|------------------|----------|----------------------------------|
-| Danilo Fernando  | -        | danilo.bossanova@hotmail.com     |
+| Nome | Contato |
+|---|---|
+| Danilo Fernando | danilo.bossanova@hotmail.com |
 
 ---
 
-## Licenca
-
-Este projeto esta licenciado sob a [MIT License](LICENSE).
-
----
-
-> Projeto desenvolvido como parte do **Tech Challenge Fase 3** da pos-graduacao em **Software Architecture** pela **FIAP**.
+> Projeto desenvolvido como parte do **Tech Challenge Fase 3** da pos-graduacao em **Arquitetura de Software com Java** pela **FIAP**.

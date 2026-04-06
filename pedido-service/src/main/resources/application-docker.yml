@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/pedido_db
+    username: postgres
+    password: postgres
+  kafka:
+    bootstrap-servers: kafka:29092
+
+restaurante:
+  service:
+    url: http://restaurante-service:8082
