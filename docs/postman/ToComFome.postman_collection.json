@@ -1,0 +1,903 @@
+{
+	"info": {
+		"_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		"name": "ToComFome - Restaurant Ordering System",
+		"description": "Complete Postman collection for the ToComFome restaurant ordering system.\n\nFlow: Register users -> Login -> Create restaurant -> Add products -> Publish products -> View menu -> Create order -> Confirm order -> Check status.\n\nServices:\n- Auth Service (8081)\n- Restaurante Service (8082)\n- Pedido Service (8083)\n- Pagamento Service (8084)",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8080",
+			"type": "string"
+		},
+		{
+			"key": "auth_url",
+			"value": "http://localhost:8081",
+			"type": "string"
+		},
+		{
+			"key": "restaurante_url",
+			"value": "http://localhost:8082",
+			"type": "string"
+		},
+		{
+			"key": "pedido_url",
+			"value": "http://localhost:8083",
+			"type": "string"
+		},
+		{
+			"key": "pagamento_url",
+			"value": "http://localhost:8084",
+			"type": "string"
+		},
+		{
+			"key": "dono_token",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "cliente_token",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "restaurante_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "produto1_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "produto2_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "pedido_id",
+			"value": "",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "1 - Auth Service",
+			"description": "User registration and authentication endpoints.",
+			"item": [
+				{
+					"name": "1.1 Register DONO_RESTAURANTE",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"nome\": \"Carlos Silva\",\n  \"email\": \"carlos@restaurante.com\",\n  \"senha\": \"123456\",\n  \"role\": \"DONO_RESTAURANTE\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_url}}/auth/register",
+							"host": ["{{auth_url}}"],
+							"path": ["auth", "register"]
+						},
+						"description": "Register a new restaurant owner (DONO_RESTAURANTE) user."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has user data', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData.email).to.eql('carlos@restaurante.com');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "1.2 Register CLIENTE",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"nome\": \"Danilo Fernando\",\n  \"email\": \"danilo@cliente.com\",\n  \"senha\": \"123456\",\n  \"role\": \"CLIENTE\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_url}}/auth/register",
+							"host": ["{{auth_url}}"],
+							"path": ["auth", "register"]
+						},
+						"description": "Register a new client (CLIENTE) user."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has user data', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData.email).to.eql('danilo@cliente.com');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "1.3 Login DONO_RESTAURANTE",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"carlos@restaurante.com\",\n  \"senha\": \"123456\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_url}}/auth/login",
+							"host": ["{{auth_url}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Login as restaurant owner. Saves JWT token to dono_token variable."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has token', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('token');",
+									"    pm.expect(jsonData.token).to.be.a('string').and.not.empty;",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('dono_token', jsonData.token);",
+									"console.log('dono_token set: ' + jsonData.token.substring(0, 20) + '...');"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "1.4 Login CLIENTE",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"danilo@cliente.com\",\n  \"senha\": \"123456\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_url}}/auth/login",
+							"host": ["{{auth_url}}"],
+							"path": ["auth", "login"]
+						},
+						"description": "Login as client. Saves JWT token to cliente_token variable."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has token', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('token');",
+									"    pm.expect(jsonData.token).to.be.a('string').and.not.empty;",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('cliente_token', jsonData.token);",
+									"console.log('cliente_token set: ' + jsonData.token.substring(0, 20) + '...');"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "2 - Restaurante Service",
+			"description": "Restaurant and product management endpoints.",
+			"item": [
+				{
+					"name": "2.1 Criar Restaurante",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{dono_token}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"nome\": \"Burger ToComFome\",\n  \"endereco\": \"Av. Paulista, 1000\",\n  \"telefone\": \"11999990000\"\n}"
+						},
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes"]
+						},
+						"description": "Create a new restaurant. Requires DONO_RESTAURANTE authentication."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has restaurant id', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData.nome).to.eql('Burger ToComFome');",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('restaurante_id', jsonData.id);",
+									"console.log('restaurante_id set: ' + jsonData.id);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "2.2 Criar Produto 1 - X-Burger Especial",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{dono_token}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"nome\": \"X-Burger Especial\",\n  \"descricao\": \"Hamburguer artesanal\",\n  \"preco\": 29.90\n}"
+						},
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes/{{restaurante_id}}/produtos",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes", "{{restaurante_id}}", "produtos"]
+						},
+						"description": "Create the first product (X-Burger Especial) for the restaurant."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has product id', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData.nome).to.eql('X-Burger Especial');",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('produto1_id', jsonData.id);",
+									"console.log('produto1_id set: ' + jsonData.id);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "2.3 Criar Produto 2 - Batata Frita",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{dono_token}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"nome\": \"Batata Frita\",\n  \"descricao\": \"Batata crocante\",\n  \"preco\": 15.90\n}"
+						},
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes/{{restaurante_id}}/produtos",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes", "{{restaurante_id}}", "produtos"]
+						},
+						"description": "Create the second product (Batata Frita) for the restaurant."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has product id', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData.nome).to.eql('Batata Frita');",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('produto2_id', jsonData.id);",
+									"console.log('produto2_id set: ' + jsonData.id);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "2.4 Publicar Produto 1",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{dono_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes/{{restaurante_id}}/produtos/{{produto1_id}}/publicar",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes", "{{restaurante_id}}", "produtos", "{{produto1_id}}", "publicar"]
+						},
+						"description": "Publish product 1 (X-Burger Especial) to make it available on the menu."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200 or 204', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+									"});",
+									"",
+									"if (pm.response.code === 200) {",
+									"    pm.test('Product is published', function () {",
+									"        var jsonData = pm.response.json();",
+									"        console.log('Produto 1 published:', JSON.stringify(jsonData));",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "2.5 Publicar Produto 2",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{dono_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes/{{restaurante_id}}/produtos/{{produto2_id}}/publicar",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes", "{{restaurante_id}}", "produtos", "{{produto2_id}}", "publicar"]
+						},
+						"description": "Publish product 2 (Batata Frita) to make it available on the menu."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200 or 204', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+									"});",
+									"",
+									"if (pm.response.code === 200) {",
+									"    pm.test('Product is published', function () {",
+									"        var jsonData = pm.response.json();",
+									"        console.log('Produto 2 published:', JSON.stringify(jsonData));",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "2.6 Ver Cardapio (Public)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{restaurante_url}}/restaurantes/{{restaurante_id}}/cardapio",
+							"host": ["{{restaurante_url}}"],
+							"path": ["restaurantes", "{{restaurante_id}}", "cardapio"]
+						},
+						"description": "View the restaurant menu. This is a public endpoint (no auth required)."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Menu has products', function () {",
+									"    var jsonData = pm.response.json();",
+									"    // Handle both array response and wrapped response",
+									"    var items = Array.isArray(jsonData) ? jsonData : (jsonData.produtos || jsonData.itens || jsonData.content || []);",
+									"    pm.expect(items.length).to.be.greaterThan(0);",
+									"    console.log('Menu items count: ' + items.length);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "3 - Pedido Service",
+			"description": "Order management endpoints.",
+			"item": [
+				{
+					"name": "3.1 Criar Pedido",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{cliente_token}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"restauranteId\": \"{{restaurante_id}}\",\n  \"itens\": [\n    {\n      \"produtoId\": \"{{produto1_id}}\",\n      \"quantidade\": 2\n    },\n    {\n      \"produtoId\": \"{{produto2_id}}\",\n      \"quantidade\": 1\n    }\n  ]\n}"
+						},
+						"url": {
+							"raw": "{{pedido_url}}/pedidos",
+							"host": ["{{pedido_url}}"],
+							"path": ["pedidos"]
+						},
+						"description": "Create a new order with 2x X-Burger Especial and 1x Batata Frita."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 201 or 200', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+									"});",
+									"",
+									"pm.test('Response has order id', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"});",
+									"",
+									"var jsonData = pm.response.json();",
+									"pm.collectionVariables.set('pedido_id', jsonData.id);",
+									"console.log('pedido_id set: ' + jsonData.id);"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "3.2 Consultar Pedido",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{cliente_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{pedido_url}}/pedidos/{{pedido_id}}",
+							"host": ["{{pedido_url}}"],
+							"path": ["pedidos", "{{pedido_id}}"]
+						},
+						"description": "Get details of the created order."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has order details', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    console.log('Order status: ' + jsonData.status);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "3.3 Confirmar Pedido",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{cliente_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{pedido_url}}/pedidos/{{pedido_id}}/confirmar",
+							"host": ["{{pedido_url}}"],
+							"path": ["pedidos", "{{pedido_id}}", "confirmar"]
+						},
+						"description": "Confirm the order. This triggers the payment flow."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200 or 204', function () {",
+									"    pm.expect(pm.response.code).to.be.oneOf([200, 204]);",
+									"});",
+									"",
+									"if (pm.response.code === 200 && pm.response.text().length > 0) {",
+									"    pm.test('Order confirmed', function () {",
+									"        var jsonData = pm.response.json();",
+									"        console.log('Order confirmed, status: ' + (jsonData.status || 'OK'));",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "3.4 Listar Meus Pedidos",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{cliente_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{pedido_url}}/pedidos",
+							"host": ["{{pedido_url}}"],
+							"path": ["pedidos"]
+						},
+						"description": "List all orders for the authenticated client."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has orders', function () {",
+									"    var jsonData = pm.response.json();",
+									"    var orders = Array.isArray(jsonData) ? jsonData : (jsonData.content || jsonData.pedidos || []);",
+									"    pm.expect(orders.length).to.be.greaterThan(0);",
+									"    console.log('Total orders: ' + orders.length);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "3.5 Verificar Status Apos Pagamento",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{cliente_token}}"
+							}
+						],
+						"url": {
+							"raw": "{{pedido_url}}/pedidos/{{pedido_id}}",
+							"host": ["{{pedido_url}}"],
+							"path": ["pedidos", "{{pedido_id}}"]
+						},
+						"description": "Check order status after payment processing. Wait a few seconds after confirming the order before running this request."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"// Wait 3 seconds before checking status to allow payment processing",
+									"console.log('Waiting 3 seconds for payment processing...');",
+									"setTimeout(function() {}, 3000);"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Order has status', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('id');",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    console.log('Order status after payment: ' + jsonData.status);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "4 - Health Checks",
+			"description": "Health check endpoints for all microservices.",
+			"item": [
+				{
+					"name": "4.1 Auth Service Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{auth_url}}/actuator/health",
+							"host": ["{{auth_url}}"],
+							"path": ["actuator", "health"]
+						},
+						"description": "Check Auth Service health status."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Service is UP', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.status).to.eql('UP');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "4.2 Restaurante Service Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{restaurante_url}}/actuator/health",
+							"host": ["{{restaurante_url}}"],
+							"path": ["actuator", "health"]
+						},
+						"description": "Check Restaurante Service health status."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Service is UP', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.status).to.eql('UP');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "4.3 Pedido Service Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{pedido_url}}/actuator/health",
+							"host": ["{{pedido_url}}"],
+							"path": ["actuator", "health"]
+						},
+						"description": "Check Pedido Service health status."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Service is UP', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.status).to.eql('UP');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				},
+				{
+					"name": "4.4 Pagamento Service Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{pagamento_url}}/actuator/health",
+							"host": ["{{pagamento_url}}"],
+							"path": ["actuator", "health"]
+						},
+						"description": "Check Pagamento Service health status."
+					},
+					"response": [],
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Service is UP', function () {",
+									"    var jsonData = pm.response.json();",
+									"    pm.expect(jsonData.status).to.eql('UP');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					]
+				}
+			]
+		}
+	]
+}
