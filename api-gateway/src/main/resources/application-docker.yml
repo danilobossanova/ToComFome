@@ -18,3 +18,7 @@ spring:
           uri: http://pagamento-service:8084
           predicates:
             - Path=/pagamentos/**
+        - id: procpag-service
+          uri: http://procpag:8089
+          predicates:
+            - Path=/openapi.yml
